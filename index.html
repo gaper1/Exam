@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منصة مستر جابر الاحترافية</title>
+    <style>
+        :root { --fb-blue: #1877f2; --fb-green: #42b72a; --bg: #f0f2f5; }
+        body { font-family: sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .container { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 400px; text-align: center; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        .btn-blue { background: var(--fb-blue); color: white; border: none; width: 100%; padding: 14px; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .btn-green { background: var(--fb-green); color: white; border: none; padding: 12px 25px; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 20px; }
+        .link { color: var(--fb-blue); font-size: 14px; cursor: pointer; display: block; margin-top: 15px; }
+        .hidden { display: none; }
+        #loader { display: none; color: var(--fb-blue); font-weight: bold; margin: 10px 0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 style="color: var(--fb-blue); margin: 0 0 20px 0;">مستر جابر</h1>
+
+    <div id="view-login">
+        <input type="text" id="l-id" placeholder="رقم الهاتف أو الإيميل">
+        <input type="password" id="l-pass" placeholder="كلمة السر">
+        <button class="btn-blue" onclick="handleLogin()">تسجيل الدخول</button>
+        <span class="link" onclick="showForm('forgot')">هل نسيت كلمة السر؟</span>
+        <hr style="margin: 20px 0; border: 0; border-top: 1px solid #ddd;">
+        <button class="btn-green" onclick="showForm('signup')">إنشاء حساب جديد</button>
+    </div>
+
+    <div id="view-action" class="hidden">
+        <h3 id="action-title"></h3>
+        <input type="text" id="a-name" placeholder="الاسم الثلاثي">
+        <input type="text" id="a-id" placeholder="رقم الهاتف أو الإيميل">
+        <input type="password" id="a-pass" placeholder="كلمة سر جديدة (قوية)">
+        <button class="btn-blue" onclick="sendOTP()">إرسال كود التحقق</button>
+        <span class="link" onclick="showForm('login')">رجوع</span>
+    </div>
+
+    <div id="view-otp" class="hidden">
+        <p>أدخل الكود المكون من 6 أرقام</p>
+        <input type="number" id="otp-input" placeholder="000000">
+        <button class="btn-blue" onclick="verifyAndFinish()">تأكيد</button>
+    </div>
+
+    <div id="loader">جاري المعالجة... ⏳</div>
+</div>
+
+<script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby_nuAfRwpKdKIk13irGH_tm_k13ueO0AbaJ7qOghLkfG_3DuFsbH161i8kXpilKOb2Pg/exec"; 
+    let currentMode = "login", generatedOTP = "";
+
+    function showForm(mode) {
+        currentMode = mode;
+        document.getElementById('view-login').classList.toggle('hidden', mode !== 'login');
+        document.getElementById('view-action').classList.toggle('hidden', mode === 'login' || mode === 'otp');
+        document.getElementById('view-otp').classList.toggle('hidden', mode !== 'otp');
+        
+        if(mode === 'signup') {
+            document.getElementById('action-title').innerText = "إنشاء حساب جديد";
+            document.getElementById('a-name').classList.remove('hidden');
+        } else if(mode === 'forgot') {
+            document.getElementById('action-title').innerText = "استعادة الحساب";
+            document.getElementById('a-name').classList.add('hidden');
+        }
+    }
+
+    async function sendOTP() {
+        const id = document.getElementById('a-id').value;
+        const pass = document.getElementById('a-pass').value;
+        if(!id || pass.length < 8) return alert("أكمل البيانات (الباسورد 8 رموز)");
+        if(pass.includes(id)) return alert("الباسورد لا يجب أن يشبه هاتفك!");
+
+        toggleLoader(true);
+        const res = await fetch(SCRIPT_URL, { 
+            method: 'POST', 
+            body: JSON.stringify({ action: "send_otp", id: id, mode: currentMode }) 
+        });
+        const otp = await res.text();
+        toggleLoader(false);
+
+        if(otp === "exists") return alert("أنت مسجل بالفعل!");
+        if(otp === "not_found") return alert("هذا الرقم غير مسجل!");
+
+        generatedOTP = otp;
+        if(!id.includes("@")) {
+            const waUrl = `https://wa.me/${id}?text=${encodeURIComponent("كود التحقق الخاص بك هو: " + otp)}`;
+            window.open(waUrl, '_blank');
+        }
+        showForm('otp');
+    }
+
+    async function verifyAndFinish() {
+        if(document.getElementById('otp-input').value !== generatedOTP) return alert("الكود خطأ!");
+        
+        toggleLoader(true);
+        await fetch(SCRIPT_URL, { 
+            method: 'POST', 
+            body: JSON.stringify({ 
+                action: "save_user", 
+                mode: currentMode,
+                id: document.getElementById('a-id').value,
+                name: document.getElementById('a-name').value,
+                password: document.getElementById('a-pass').value
+            }) 
+        });
+        toggleLoader(false);
+        alert("تمت العملية بنجاح!");
+        location.reload();
+    }
+
+    async function handleLogin() {
+        const id = document.getElementById('l-id').value;
+        const pass = document.getElementById('l-pass').value;
+        
+        toggleLoader(true);
+        const res = await fetch(SCRIPT_URL, { 
+            method: 'POST', 
+            body: JSON.stringify({ action: "login", id: id, password: pass }) 
+        });
+        const json = await res.json();
+        toggleLoader(false);
+
+        if(json.status === "success") alert("مرحباً بك: " + json.name);
+        else alert("خطأ في البيانات!");
+    }
+
+    function toggleLoader(show) {
+        document.getElementById('loader').style.display = show ? 'block' : 'none';
+        document.querySelectorAll('button').forEach(b => b.disabled = show);
+    }
+</script>
+</body>
+</html>
